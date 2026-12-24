@@ -1,11 +1,13 @@
-import React from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { useApp } from './context/AppContext';
+import { Role } from './types';
 
 // Components
 import RoleSwitch from './components/RoleSwitch';
 import BottomNav from './components/BottomNav';
+import Landing from './pages/Landing';
 
 // Customer Pages
 import { CustomerHome } from './pages/customer/CustomerHome';
@@ -70,17 +72,46 @@ const AppRoutes = () => {
 
 const App: React.FC = () => {
   const { state } = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [hasEntered, setHasEntered] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('workeasy_entered') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleEnterApp = (role?: Role) => {
+    try {
+      sessionStorage.setItem('workeasy_entered', 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    setHasEntered(true);
+    if (role === 'admin') {
+      navigate('/admin');
+    } else {
+      navigate('/');
+    }
+  };
+
+  const showLanding = !hasEntered || location.pathname === '/landing';
 
   return (
     <div className="h-[100dvh] bg-gray-200 flex justify-center overflow-hidden">
       <div className="w-full max-w-[430px] bg-gray-50 h-full relative shadow-2xl overflow-hidden flex flex-col">
-        <RoleSwitch />
-        
-        <div className="flex-1 overflow-y-auto mt-14 relative no-scrollbar">
-          <AppRoutes />
+        {!showLanding && <RoleSwitch />}
+
+        <div className={`flex-1 overflow-y-auto relative no-scrollbar ${!showLanding ? 'mt-14' : ''}`}>
+          {showLanding ? (
+            <Landing onEnter={handleEnterApp} />
+          ) : (
+            <AppRoutes />
+          )}
         </div>
 
-        {state.role !== 'admin' && <BottomNav />}
+        {!showLanding && state.role !== 'admin' && <BottomNav />}
       </div>
     </div>
   );
