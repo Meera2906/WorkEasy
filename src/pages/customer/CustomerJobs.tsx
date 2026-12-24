@@ -78,6 +78,30 @@ const CustomerJobs: React.FC = () => {
           {t('activityHistoryTitle')}
         </span>
         <div className="space-y-2">
+          {state.jobs
+            .filter((j) => j.id !== state.currentJob?.id)
+            .map((job) => {
+              const assignedWorker = state.workers.find((w) => w.id === job.workerId);
+              return (
+                <div key={job.id} className="bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-xs text-slate-900">{loc(job.title)}</h3>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {loc(assignedWorker?.name || job.contractorName || 'Assigned Partner')} · {loc(job.service)}
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold text-slate-900">₹{job.budget}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-2 flex justify-between items-center border-t border-slate-100 pt-1.5">
+                    <span className="capitalize">{loc(job.status)}</span>
+                    <span className="text-emerald-700 font-medium">
+                      {job.warrantyClaim?.status === 'rebooked' ? '✓ Warranty Rebooked' : `✓ ${job.date}`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           <div className="bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs">
             <div className="flex justify-between items-start">
               <div>

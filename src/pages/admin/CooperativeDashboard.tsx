@@ -7,9 +7,11 @@ import LanguageSwitch from '../../components/LanguageSwitch';
 import AreaDemandForecast from '../../components/AreaDemandForecast';
 
 const CooperativeDashboard: React.FC = () => {
-  const { t } = useApp();
+  const { state, t } = useApp();
   const [reviewed, setReviewed] = useState(false);
   const [reviewStatus, setReviewStatus] = useState<'approve' | 'reject' | null>(null);
+  const activeBookingCount = state.currentJob && state.currentJob.status !== 'verified' ? 1 : 0;
+  const liveMentorshipCount = state.mentorshipSessions.length;
 
   const handleReview = (status: 'approve' | 'reject') => {
     setReviewStatus(status);
@@ -47,12 +49,12 @@ const CooperativeDashboard: React.FC = () => {
       {/* Metrics */}
       <div className="grid grid-cols-3 gap-2 mb-4">
         <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs text-center">
-          <span className="text-sm font-bold text-slate-900 block">4</span>
+          <span className="text-sm font-bold text-slate-900 block">{state.workers.length}</span>
           <span className="text-[10px] text-slate-400 uppercase font-semibold">{t('activePartnersMetric')}</span>
         </div>
 
         <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs text-center">
-          <span className="text-sm font-bold text-slate-900 block">1</span>
+          <span className="text-sm font-bold text-slate-900 block">{activeBookingCount}</span>
           <span className="text-[10px] text-slate-400 uppercase font-semibold">{t('activeBooking')}</span>
         </div>
 
@@ -220,36 +222,29 @@ const CooperativeDashboard: React.FC = () => {
             Tutoring & Apprenticeship Registry
           </h2>
           <span className="text-[10px] bg-slate-900 text-white font-bold px-1.5 py-0.2 rounded">
-            2 Active Pairings
+            {liveMentorshipCount} Active Pairings
           </span>
         </div>
         
         <p className="text-[11px] text-slate-500 mb-2.5">Supervises low-level workers shadowing master craftsmen for verified competency upgrade.</p>
 
         <div className="space-y-2">
-          <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200 text-xs">
-            <div className="flex justify-between items-center mb-1">
-              <span className="font-bold text-slate-900">Suresh Babu (L1) → Ramesh Kumar (L2 Tutor)</span>
-              <span className="text-[10px] font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded font-bold text-slate-700">
-                22 / 30 hrs (73%)
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-500">
-              Target: Level 2 Plumbing Competency. Last Shadowed: Water Meter Flange Installation.
-            </p>
-          </div>
-
-          <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200 text-xs">
-            <div className="flex justify-between items-center mb-1">
-              <span className="font-bold text-slate-900">Meena Devi (L1) → Arjun Raj (L3 Master)</span>
-              <span className="text-[10px] font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded font-bold text-slate-700">
-                14 / 30 hrs (47%)
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-500">
-              Target: Level 2 Electrical Competency. Last Shadowed: 3-Phase Distribution Box Setup.
-            </p>
-          </div>
+          {state.mentorshipSessions.map((session) => {
+            const pct = Math.min(100, Math.round((session.hoursLogged / session.totalGoalHours) * 100));
+            return (
+              <div key={session.id} className="bg-slate-50 rounded-lg p-2.5 border border-slate-200 text-xs">
+                <div className="flex justify-between items-center mb-1">
+                  <span className="font-bold text-slate-900">{session.apprenticeName} → {session.mentorName}</span>
+                  <span className="text-[10px] font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded font-bold text-slate-700">
+                    {session.hoursLogged} / {session.totalGoalHours} hrs ({pct}%)
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Skill: {session.skill} · Status: {session.status}. {session.recentJobsShadowed?.[0] ? `Last: ${session.recentJobsShadowed[0]}` : ''}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -331,18 +326,13 @@ const CooperativeDashboard: React.FC = () => {
         </h2>
 
         <div className="space-y-2">
-          {[
-            { name: 'Ramesh Kumar', skill: 'Plumbing', tier: 2 as const, rating: 4.8, jobs: 47 },
-            { name: 'Meena Devi', skill: 'Cleaning', tier: 1 as const, rating: 4.7, jobs: 62 },
-            { name: 'Arjun Raj', skill: 'Electrical', tier: 3 as const, rating: 4.9, jobs: 93 },
-            { name: 'Suresh Babu', skill: 'Gardening', tier: 1 as const, rating: 4.6, jobs: 38 }
-          ].map((worker, i) => (
-            <div key={i} className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          {state.workers.slice(0, 6).map((worker) => (
+            <div key={worker.id} className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
               <div>
                 <p className="font-semibold text-xs text-slate-900 flex items-center gap-1">
                   {worker.name} <CheckCircle2 size={12} className="text-emerald-600" />
                 </p>
-                <p className="text-[10px] text-slate-500">{worker.skill} · {worker.rating}★ ({worker.jobs} bookings)</p>
+                <p className="text-[10px] text-slate-500">{worker.skill} · {worker.rating}★ ({worker.completedJobs} bookings)</p>
               </div>
               <TierBadge tier={worker.tier} size="sm" />
             </div>

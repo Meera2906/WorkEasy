@@ -33,7 +33,7 @@ export const WorkerProfile: React.FC = () => {
   const masterMentors = state.workers.filter(w => w.isMentor && w.tier > currentWorker.tier);
   const activeSession = state.mentorshipSessions.find(s => s.apprenticeId === currentWorker.id);
 
-  const hoursLogged = currentWorker.apprenticeshipHours || 22;
+  const hoursLogged = currentWorker.apprenticeshipHours ?? 0;
   const goalHours = currentWorker.apprenticeshipGoalHours || 30;
   const progressPercent = Math.min(100, Math.round((hoursLogged / goalHours) * 100));
 

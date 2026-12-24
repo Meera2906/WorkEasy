@@ -22,11 +22,19 @@ export const ServiceInvoiceModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
-  const basePrice = job.budget || 450;
-  const laborCharge = Math.round(basePrice * 0.78);
-  const materialsPrecisionFee = basePrice - laborCharge;
-  const customerFee = job.customerFee || Math.round(basePrice * 0.03); // 3% Customer Platform Fee
-  const totalAmount = basePrice + customerFee + (tip || 0);
+  const rawBudget = Math.max(0, job.budget || 0);
+  const hasEmbeddedCustomerFee = job.customerFee !== undefined;
+  const customerFee = hasEmbeddedCustomerFee ? Math.max(0, job.customerFee || 0) : Math.round(rawBudget * 0.03);
+  const basePrice = hasEmbeddedCustomerFee ? Math.max(0, rawBudget - customerFee) : rawBudget;
+  const hasDetailedFees = job.baseLaborFee !== undefined || job.distanceFee !== undefined || job.materialCost !== undefined;
+  const laborCharge = hasDetailedFees ? Math.max(0, job.baseLaborFee ?? 0) : Math.round(basePrice * 0.78);
+  const transitCharge = hasDetailedFees ? Math.max(0, job.distanceFee ?? 0) : 0;
+  const materialCharge = hasDetailedFees ? Math.max(0, job.materialCost ?? 0) : 0;
+  const materialsPrecisionFee = hasDetailedFees
+    ? Math.max(0, basePrice - laborCharge - transitCharge)
+    : basePrice - laborCharge;
+  const safeTip = Math.max(0, tip || 0);
+  const totalAmount = basePrice + customerFee + safeTip;
   const invoiceId = `INV-${job.id.slice(-4).toUpperCase()}-2026`;
   const bookingDate = new Date().toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -153,7 +161,9 @@ export const ServiceInvoiceModal: React.FC<Props> = ({
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-500 mt-0.5 pl-3">
-                    Pressure integrity audit & leak-proof joint testing
+                    {hasDetailedFees
+                      ? `${transitCharge > 0 ? `Transit allowance: ₹${transitCharge}` : 'Doorstep dispatch'}${materialCharge > 0 ? ` • Parts: ₹${materialCharge}` : ''}`
+                      : 'Pressure integrity audit & leak-proof joint testing'}
                   </p>
                 </div>
                 <span className="font-mono font-bold text-slate-900 text-xs shrink-0">₹{materialsPrecisionFee}</span>

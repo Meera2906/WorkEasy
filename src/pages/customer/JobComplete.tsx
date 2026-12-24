@@ -20,7 +20,7 @@ export const JobComplete: React.FC = () => {
 
   const worker = state.workers.find(w => w.id === state.currentJob?.workerId) || state.workers[0];
   const baseBudget = state.currentJob?.budget || 450;
-  const activeTip = isCustomTip ? (Number(customTip) || 0) : selectedTip;
+  const activeTip = isCustomTip ? Math.max(0, Number(customTip) || 0) : selectedTip;
   const totalSettled = baseBudget + activeTip;
 
   const tipOptions = [0, 20, 30, 40, 50];
@@ -142,6 +142,7 @@ export const JobComplete: React.FC = () => {
                 <span className="text-xs text-slate-500 font-semibold mr-1">₹</span>
                 <input
                   type="number"
+                  min="0"
                   disabled={isSubmitted}
                   value={customTip}
                   onChange={(e) => setCustomTip(e.target.value)}

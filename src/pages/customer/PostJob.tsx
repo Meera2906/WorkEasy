@@ -56,6 +56,7 @@ export const PostJob: React.FC = () => {
   const [title, setTitle] = useState('Tap Leakage Repair');
   const [description, setDescription] = useState('Kitchen faucet is dripping continuously. Replacement washer needed.');
   const [location, setLocation] = useState('RS Puram, Coimbatore');
+  const [isEditingLocation, setIsEditingLocation] = useState(false);
   const [date, setDate] = useState('Today');
   const [time, setTime] = useState('Morning (09:00 - 12:00)');
   const [materialOption, setMaterialOption] = useState<MaterialOption>('customer_provides');
@@ -154,11 +155,14 @@ export const PostJob: React.FC = () => {
   const handleNext = () => setStep(s => Math.min(s + 1, 4));
   const handleBack = () => setStep(s => Math.max(s - 1, 1));
 
-  const handlePost = async () => {
-    await postJob({
+  const handlePost = () => {
+    postJob({
       title: isBulk ? `[Bulk ${workerCount}x ${bulkOption === 'contractor' ? 'Contractor Crew' : 'Pooled Squad'}] ${title}` : title,
       description,
       service: service as ServiceType,
+      location: location.trim() || 'RS Puram, Coimbatore',
+      date,
+      time,
       budget: totalBudget,
       baseLaborFee: isBulk ? bulkFare.laborTotal : soloFare.baseLaborRate,
       distanceFee: isBulk ? bulkFare.transitTotal : soloFare.transitFee,
@@ -251,6 +255,11 @@ export const PostJob: React.FC = () => {
                       setService(s.id);
                       setTitle(s.defaultTitle);
                       setDescription(s.defaultDesc);
+                      if (s.id === 'Tyre Puncture') {
+                        setTime('Express Dispatch (8-15 mins)');
+                      } else {
+                        setTime('Morning (09:00 - 12:00)');
+                      }
                       setStep(2);
                     }}
                     className={`w-full p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
@@ -633,15 +642,33 @@ export const PostJob: React.FC = () => {
               </div>
 
               {/* Service Address */}
-              <div className="bg-white p-3 rounded-xl border border-slate-200/80 flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="bg-white p-3 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
                   <MapPin size={16} className="text-slate-400 shrink-0" />
-                  <div>
+                  <div className="flex-1 min-w-0">
                     <span className="text-[10px] font-semibold uppercase text-slate-400 tracking-tight block">{t('addressLabel')}</span>
-                    <span className="text-xs font-semibold text-slate-900">{location}</span>
+                    {isEditingLocation ? (
+                      <input
+                        type="text"
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        onBlur={() => setIsEditingLocation(false)}
+                        onKeyDown={(e) => e.key === 'Enter' && setIsEditingLocation(false)}
+                        autoFocus
+                        className="w-full text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded px-2 py-1 mt-0.5 outline-none focus:border-slate-900"
+                      />
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-900 truncate block">{location}</span>
+                    )}
                   </div>
                 </div>
-                <span className="text-[10px] text-blue-600 font-semibold cursor-pointer">{t('change')}</span>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingLocation((prev) => !prev)}
+                  className="text-[10px] text-blue-600 font-semibold cursor-pointer shrink-0"
+                >
+                  {isEditingLocation ? 'Done' : t('change')}
+                </button>
               </div>
             </div>
 

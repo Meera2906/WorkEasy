@@ -9,7 +9,23 @@ import DemoRouteMap from '../../components/DemoRouteMap';
 export const MatchedWorker: React.FC = () => {
   const navigate = useNavigate();
   const { state, t } = useApp();
-  const worker = state.workers.find(w => w.id === state.currentJob?.workerId) || state.workers[0];
+  const currentJob = state.currentJob;
+  const isContractor = currentJob?.bulkOption === 'contractor';
+  const isSkillPool = currentJob?.bulkOption === 'skill_pool';
+  const contractor = isContractor
+    ? state.contractorTeams.find((c) => c.id === currentJob?.contractorTeamId) ||
+      state.contractorTeams.find((c) => c.id === currentJob?.workerId) ||
+      state.contractorTeams[0]
+    : undefined;
+  const pooledWorkers = isSkillPool
+    ? currentJob?.pooledWorkers && currentJob.pooledWorkers.length > 0
+      ? currentJob.pooledWorkers
+      : state.workers.slice(0, currentJob?.workerCount || 2)
+    : [];
+  const worker = state.workers.find((w) => w.id === currentJob?.workerId) || state.workers[0];
+  const displayName = isContractor ? contractor?.name || 'Contractor Squad' : worker?.name || 'Ramesh Kumar';
+  const displaySkill = isContractor ? contractor?.skill || currentJob?.service || 'Service' : worker?.skill || 'Plumbing';
+  const displayDistance = isContractor ? contractor?.distance || 2.4 : worker?.distance || 2.4;
 
   const highlights = [
     { label: t('verifiedPartnerItem'), desc: t('verifiedPartnerItemDesc') },
@@ -32,8 +48,63 @@ export const MatchedWorker: React.FC = () => {
           <p className="text-xs text-slate-500">{t('partnerPreparingDispatch')}</p>
         </div>
 
-        {/* Assigned Partner Profile Card */}
-        {worker && (
+        {/* Assigned Partner / Contractor / Pool Card */}
+        {isContractor && contractor ? (
+          <div className="mb-3.5 bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                  {contractor.avatar}
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">{contractor.name}</h3>
+                  <p className="text-[11px] text-slate-500">Lead: {contractor.leadName}</p>
+                  <p className="text-[10px] text-slate-400">
+                    {contractor.rating}★ · {contractor.completedProjects} projects · {contractor.distance} km away
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-sm font-bold text-slate-900">₹{currentJob?.budget || 0}</span>
+                <span className="block text-[10px] text-slate-500">{currentJob?.workerCount || 2} Crew + Lead</span>
+              </div>
+            </div>
+            <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-2.5 py-1.5 text-[11px] text-emerald-800 flex items-center justify-between">
+              <span className="flex items-center gap-1 font-medium">
+                <Lock size={12} className="text-emerald-700" />
+                {t('maskedCallSafetyBadge')}
+              </span>
+              <span className="font-mono font-bold">+91 080-6922-4829 Ext 501</span>
+            </div>
+          </div>
+        ) : isSkillPool && pooledWorkers.length > 0 ? (
+          <div className="mb-3.5 bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">
+                Pooled Squad ({pooledWorkers.length} Specialists)
+              </span>
+              <span className="text-sm font-bold text-slate-900">₹{currentJob?.budget || 0}</span>
+            </div>
+            <div className="space-y-1.5">
+              {pooledWorkers.map((pw, idx) => (
+                <div key={pw.id} className="bg-slate-50 border border-slate-200/80 rounded-lg p-2 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-md bg-slate-900 text-white font-bold text-[10px] flex items-center justify-center">
+                      {pw.avatar}
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-900">{pw.name}</span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {idx === 0 ? 'Primary Lead · ' : ''}{pw.skill} · {pw.distance} km
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-600">{pw.rating}★</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : worker && (
           <div className="mb-3.5">
             <WorkerCard worker={worker} budget={state.currentJob?.budget || 450} />
             <div className="mt-2 bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 flex items-center justify-between text-[11px] text-emerald-800">
@@ -49,10 +120,10 @@ export const MatchedWorker: React.FC = () => {
         {/* LIVE DEMO ROUTE MAP: WORKER ORIGIN TO CUSTOMER */}
         <div className="mb-3.5">
           <DemoRouteMap
-            workerName={worker?.name || 'Ramesh Kumar'}
-            workerSkill={worker?.skill || 'Plumbing'}
+            workerName={displayName}
+            workerSkill={displaySkill}
             customerLocation={state.currentJob?.location || 'Coimbatore'}
-            distanceKm={worker?.distance || 2.4}
+            distanceKm={displayDistance}
             compact={true}
           />
         </div>

@@ -60,6 +60,9 @@ const AppRoutes = () => {
         
         {/* Admin specific routes */}
         <Route path="/admin" element={<CooperativeDashboard />} />
+
+        {/* Fallback for unknown paths */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AnimatePresence>
   );

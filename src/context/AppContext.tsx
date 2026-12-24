@@ -52,8 +52,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        if (!parsed || typeof parsed !== 'object') {
+          return defaultState;
+        }
+        const validRoles: Role[] = ['customer', 'worker', 'admin'];
+        const validLanguages: Language[] = ['en', 'ta', 'hi'];
+        const rawWorkers: Worker[] = Array.isArray(parsed.workers) && parsed.workers.length > 0 ? parsed.workers : mockWorkers;
         // Sanitize any cached worker names to prevent customer/worker name conflict
-        const sanitizedWorkers = (parsed.workers || mockWorkers).map((w: Worker) => {
+        const sanitizedWorkers = rawWorkers.map((w: Worker) => {
           if (w.id === 'w6' && (w.name.includes('Priya') || w.name === 'Priya Sundaram')) {
             return { ...w, name: 'Karthik Sundaram', avatar: 'KS', distance: 3.2 };
           }
@@ -63,19 +69,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           return w;
         });
 
-        let sanitizedJob = parsed.currentJob || defaultState.currentJob;
+        let sanitizedJob: Job | null = parsed.currentJob && typeof parsed.currentJob === 'object' ? parsed.currentJob : defaultState.currentJob;
         if (sanitizedJob?.workerId === 'w6') {
           sanitizedJob = { ...sanitizedJob, workerId: 'w1' };
         }
 
+        const sanitizedJobs: Job[] = Array.isArray(parsed.jobs) && parsed.jobs.length > 0 ? parsed.jobs : defaultState.jobs;
+
         return {
           ...defaultState,
           ...parsed,
+          role: validRoles.includes(parsed.role) ? parsed.role : defaultState.role,
           currentJob: sanitizedJob,
-          language: parsed.language || 'en',
+          jobs: sanitizedJobs,
+          language: validLanguages.includes(parsed.language) ? parsed.language : 'en',
           workers: sanitizedWorkers,
-          contractorTeams: parsed.contractorTeams || mockContractorTeams,
-          mentorshipSessions: parsed.mentorshipSessions || mockMentorshipSessions,
+          contractorTeams: Array.isArray(parsed.contractorTeams) && parsed.contractorTeams.length > 0 ? parsed.contractorTeams : mockContractorTeams,
+          mentorshipSessions: Array.isArray(parsed.mentorshipSessions) ? parsed.mentorshipSessions : mockMentorshipSessions,
+          customer: parsed.customer && typeof parsed.customer === 'object' ? parsed.customer : mockCustomer,
         };
       } catch (e) {
         console.error('Failed to parse state from localStorage', e);
@@ -85,7 +96,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   });
 
   useEffect(() => {
-    localStorage.setItem('workeasy_state', JSON.stringify(state));
+    try {
+      localStorage.setItem('workeasy_state', JSON.stringify(state));
+    } catch (e) {
+      console.warn('Failed to persist state to localStorage', e);
+    }
   }, [state]);
 
   const updateJob = (updates: Partial<Job>) => {
@@ -142,104 +157,141 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const classifyJob = () => {
-    if (state.currentJob) {
+    setState((prev) => {
+      if (!prev.currentJob) return prev;
       const computedTier = classifyTier(
-        state.currentJob.service, 
-        `${state.currentJob.title} ${state.currentJob.description}`
+        prev.currentJob.service,
+        `${prev.currentJob.title} ${prev.currentJob.description}`
       );
-      updateJob({
+      const updatedJob: Job = {
+        ...prev.currentJob,
         tier: computedTier,
-        status: 'classified'
-      });
-    }
+        status: prev.currentJob.status === 'posted' ? 'classified' : prev.currentJob.status,
+      };
+      return {
+        ...prev,
+        currentJob: updatedJob,
+        jobs: prev.jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j)),
+      };
+    });
   };
 
   const matchWorker = () => {
-    if (state.currentJob) {
-      const jobTier = state.currentJob.tier || 1;
-      const isBulk = (state.currentJob.workerCount || 1) > 1;
+    setState((prev) => {
+      if (!prev.currentJob) return prev;
+      const job = prev.currentJob;
+      const jobTier = job.tier || 1;
+      const isBulk = (job.workerCount || 1) > 1;
+      let updatedJob: Job;
 
-      if (isBulk && state.currentJob.bulkOption === 'contractor') {
-        const matchingContractor = 
-          state.contractorTeams.find(c => c.id === state.currentJob?.contractorTeamId) ||
-          state.contractorTeams.find(c => c.skill === state.currentJob?.service) ||
-          state.contractorTeams[0];
+      if (isBulk && job.bulkOption === 'contractor') {
+        const matchingContractor =
+          prev.contractorTeams.find((c) => c.id === job.contractorTeamId) ||
+          prev.contractorTeams.find((c) => c.skill === job.service) ||
+          prev.contractorTeams[0];
 
-        updateJob({
+        updatedJob = {
+          ...job,
           status: 'matched',
           contractorTeamId: matchingContractor.id,
           contractorName: matchingContractor.name,
           workerId: matchingContractor.id,
-        });
-        return;
-      }
+        };
+      } else if (isBulk && job.bulkOption === 'skill_pool') {
+        const requiredCount = Math.max(1, job.workerCount || 2);
+        // Prefer exact skill matches meeting minimum tier, then other tier-eligible workers, sorted by distance
+        const exactMatches = prev.workers
+          .filter((w) => w.skill === job.service && w.tier >= jobTier)
+          .sort((a, b) => a.distance - b.distance);
+        const fallbackMatches = prev.workers
+          .filter((w) => w.skill !== job.service && w.tier >= jobTier)
+          .sort((a, b) => a.distance - b.distance);
 
-      if (isBulk && state.currentJob.bulkOption === 'skill_pool') {
-        const requiredCount = state.currentJob.workerCount || 2;
-        const matchingWorkers = state.workers.filter(
-          w => (w.skill === state.currentJob?.service || w.tier >= jobTier)
-        ).slice(0, requiredCount);
+        const combined = [...exactMatches, ...fallbackMatches];
+        const pooled = combined.length >= requiredCount
+          ? combined.slice(0, requiredCount)
+          : [...combined, ...prev.workers.filter((w) => !combined.some((c) => c.id === w.id)).sort((a, b) => a.distance - b.distance)].slice(0, requiredCount);
 
-        const pooled = matchingWorkers.length >= requiredCount 
-          ? matchingWorkers 
-          : state.workers.slice(0, requiredCount);
-
-        updateJob({
+        updatedJob = {
+          ...job,
           status: 'matched',
-          workerId: pooled[0]?.id || state.workers[0].id,
-          pooledWorkerIds: pooled.map(w => w.id),
+          workerId: pooled[0]?.id || prev.workers[0].id,
+          pooledWorkerIds: pooled.map((w) => w.id),
           pooledWorkers: pooled,
-        });
-        return;
+        };
+      } else {
+        // Solo single-worker booking: nearest eligible worker matching service & minimum tier
+        const eligibleWorkers = prev.workers
+          .filter((w) => w.skill === job.service && w.tier >= jobTier)
+          .sort((a, b) => a.distance - b.distance);
+
+        const fallbackTierWorkers = prev.workers
+          .filter((w) => w.tier >= jobTier)
+          .sort((a, b) => a.distance - b.distance);
+
+        const eligibleWorker = eligibleWorkers[0] || fallbackTierWorkers[0] || prev.workers[0];
+
+        updatedJob = {
+          ...job,
+          status: 'matched',
+          workerId: eligibleWorker.id,
+        };
       }
 
-      // Solo single-worker booking - Automatic Fair Round-Robin matching
-      const eligibleWorkers = state.workers.filter(
-        (w) => w.skill === state.currentJob?.service && w.tier >= jobTier
-      ).sort((a, b) => a.distance - b.distance);
-      
-      const eligibleWorker = eligibleWorkers[0] || state.workers.find((w) => w.tier >= jobTier) || state.workers[0];
-
-      updateJob({
-        status: 'matched',
-        workerId: eligibleWorker.id,
-      });
-    }
+      return {
+        ...prev,
+        currentJob: updatedJob,
+        jobs: prev.jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j)),
+      };
+    });
   };
 
-  const acceptJob = () => updateJob({ status: 'accepted' });
-  const markArrived = () => updateJob({ status: 'worker_arrived' });
-  const startJob = () => updateJob({ status: 'in_progress' });
+  const transitionJobStatus = (allowedFrom: JobStatus[], nextStatus: JobStatus, extra: Partial<Job> = {}) => {
+    setState((prev) => {
+      if (!prev.currentJob || !allowedFrom.includes(prev.currentJob.status)) return prev;
+      const updatedJob: Job = { ...prev.currentJob, ...extra, status: nextStatus };
+      return {
+        ...prev,
+        currentJob: updatedJob,
+        jobs: prev.jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j)),
+      };
+    });
+  };
+
+  const acceptJob = () => transitionJobStatus(['matched'], 'accepted');
+  const markArrived = () => transitionJobStatus(['accepted'], 'worker_arrived');
+  const startJob = () => transitionJobStatus(['worker_arrived'], 'in_progress');
   const verifyArrivalOtp = (otp: string): boolean => {
-    const validOtp = state.currentJob?.arrivalOtp || '4829';
+    if (!state.currentJob || state.currentJob.status !== 'worker_arrived') return false;
+    const validOtp = state.currentJob.arrivalOtp || '4829';
     if (otp.trim() === validOtp.trim()) {
-      updateJob({ status: 'in_progress' });
+      transitionJobStatus(['worker_arrived'], 'in_progress', { arrivalGeoVerified: true });
       return true;
     }
     return false;
   };
   const completeJob = () => {
-    updateJob({ 
-      status: 'completed',
-      completedAt: new Date().toISOString()
+    transitionJobStatus(['in_progress'], 'completed', {
+      completedAt: new Date().toISOString(),
     });
   };
   const verifyJob = () => {
-    updateJob({ 
-      status: 'verified',
-      completedAt: new Date().toISOString()
+    transitionJobStatus(['completed'], 'verified', {
+      completedAt: state.currentJob?.completedAt || new Date().toISOString(),
     });
   };
 
   const addTipToJob = (amount: number) => {
-    updateJob({ tip: amount });
+    updateJob({ tip: Math.max(0, Number.isFinite(amount) ? amount : 0) });
   };
 
   const rateJob = (rating: number, feedback: string, tip?: number) => {
+    const safeRating = Math.min(5, Math.max(1, Number.isFinite(rating) ? rating : 5));
+    const safeTip = tip !== undefined ? Math.max(0, Number.isFinite(tip) ? tip : 0) : undefined;
     updateJob({ 
-      rating, 
+      rating: safeRating, 
       feedback,
-      ...(tip !== undefined ? { tip } : {})
+      ...(safeTip !== undefined ? { tip: safeTip } : {})
     });
   };
 
@@ -348,24 +400,40 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const requestExtension = (additionalTime: string, reason: string) => {
-    if (!state.currentJob) return;
-    updateJob({
-      extensionRequest: {
-        additionalTime,
-        reason,
-        requestedAt: new Date().toISOString(),
-        status: 'pending',
-      },
+    setState((prev) => {
+      if (!prev.currentJob || prev.currentJob.status !== 'in_progress') return prev;
+      const updatedJob: Job = {
+        ...prev.currentJob,
+        extensionRequest: {
+          additionalTime,
+          reason,
+          requestedAt: new Date().toISOString(),
+          status: 'pending',
+        },
+      };
+      return {
+        ...prev,
+        currentJob: updatedJob,
+        jobs: prev.jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j)),
+      };
     });
   };
 
   const approveExtension = () => {
-    if (!state.currentJob?.extensionRequest) return;
-    updateJob({
-      extensionRequest: {
-        ...state.currentJob.extensionRequest,
-        status: 'approved',
-      },
+    setState((prev) => {
+      if (!prev.currentJob?.extensionRequest) return prev;
+      const updatedJob: Job = {
+        ...prev.currentJob,
+        extensionRequest: {
+          ...prev.currentJob.extensionRequest,
+          status: 'approved',
+        },
+      };
+      return {
+        ...prev,
+        currentJob: updatedJob,
+        jobs: prev.jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j)),
+      };
     });
   };
 

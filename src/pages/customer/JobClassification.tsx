@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import AnimatedPage from '../../components/AnimatedPage';
@@ -9,34 +9,53 @@ export const JobClassification: React.FC = () => {
   const navigate = useNavigate();
   const { state, classifyJob, matchWorker, t } = useApp();
   const [step, setStep] = useState(0);
+  const classifyRef = useRef(classifyJob);
+  const matchRef = useRef(matchWorker);
+  const navigateRef = useRef(navigate);
+
+  classifyRef.current = classifyJob;
+  matchRef.current = matchWorker;
+  navigateRef.current = navigate;
 
   useEffect(() => {
+    let cancelled = false;
+    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
     const runSequence = async () => {
       // 1. Request posted
-      await new Promise(r => setTimeout(r, 400));
+      await delay(400);
+      if (cancelled) return;
       setStep(1);
-      
+
       // 2. Checking requirements
-      await new Promise(r => setTimeout(r, 550));
+      await delay(550);
+      if (cancelled) return;
       setStep(2);
-      classifyJob();
-      
+      classifyRef.current();
+
       // 3. Tier identified
-      await new Promise(r => setTimeout(r, 550));
+      await delay(550);
+      if (cancelled) return;
       setStep(3);
-      
+
       // 4. Finding workers
-      await new Promise(r => setTimeout(r, 650));
+      await delay(650);
+      if (cancelled) return;
       setStep(4);
-      matchWorker();
+      matchRef.current();
 
       // Complete
-      await new Promise(r => setTimeout(r, 1000));
-      navigate('/matched-worker');
+      await delay(1000);
+      if (cancelled) return;
+      navigateRef.current('/matched-worker');
     };
 
     runSequence();
-  }, [classifyJob, matchWorker, navigate]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const items = [
     { label: t('stepBookingRegistered'), detail: t('stepBookingRegisteredDetail') },

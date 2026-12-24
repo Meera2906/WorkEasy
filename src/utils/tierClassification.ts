@@ -43,7 +43,7 @@ export function classifyTier(service: string, textContext: string = ''): Tier {
     combinedText.includes('wood') ||
     combinedText.includes('lock') ||
     combinedText.includes('drill') ||
-    combinedText.includes('ac') ||
+    /\bac\b/.test(combinedText) ||
     combinedText.includes('appliance') ||
     combinedText.includes('masonry') ||
     combinedText.includes('welding') ||
@@ -122,7 +122,8 @@ export const TIER_BASE_RATES: Record<Tier, number> = {
 };
 
 export function calculateTransitFee(distanceKm: number): number {
-  return Math.round(distanceKm * 15); // ₹15 per km transit allowance
+  const safeDistance = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0;
+  return Math.round(safeDistance * 15); // ₹15 per km transit allowance
 }
 
 export function calculateDynamicFare(
@@ -131,11 +132,13 @@ export function calculateDynamicFare(
   materialOption: 'customer_provides' | 'worker_procures' = 'customer_provides',
   materialCost: number = 0
 ) {
+  const safeBase = Number.isFinite(baseLaborRate) ? Math.max(0, baseLaborRate) : 0;
   const transitFee = calculateTransitFee(distanceKm);
-  const partsFee = materialOption === 'worker_procures' ? materialCost : 0;
-  const total = baseLaborRate + transitFee + partsFee;
+  const safeMaterialCost = Number.isFinite(materialCost) ? Math.max(0, materialCost) : 0;
+  const partsFee = materialOption === 'worker_procures' ? safeMaterialCost : 0;
+  const total = safeBase + transitFee + partsFee;
   return {
-    baseLaborRate,
+    baseLaborRate: safeBase,
     transitFee,
     partsFee,
     total,
@@ -151,14 +154,20 @@ export function calculateBulkFare(
   materialCost: number = 0,
   contractorSupervisorFee: number = 300
 ) {
-  const laborTotal = baseRatePerWorker * workerCount;
-  const supervisorFee = bulkOption === 'contractor' ? contractorSupervisorFee : 0;
-  const transitTotal = Math.round(avgDistanceKm * 15 * (bulkOption === 'contractor' ? 1.5 : workerCount * 0.75));
-  const partsFee = materialOption === 'worker_procures' ? materialCost : 0;
+  const safeCount = Number.isFinite(workerCount) ? Math.max(1, Math.floor(workerCount)) : 1;
+  const safeRate = Number.isFinite(baseRatePerWorker) ? Math.max(0, baseRatePerWorker) : 0;
+  const safeDistance = Number.isFinite(avgDistanceKm) ? Math.max(0, avgDistanceKm) : 0;
+  const safeMaterialCost = Number.isFinite(materialCost) ? Math.max(0, materialCost) : 0;
+  const safeSupervisor = Number.isFinite(contractorSupervisorFee) ? Math.max(0, contractorSupervisorFee) : 0;
+
+  const laborTotal = safeRate * safeCount;
+  const supervisorFee = bulkOption === 'contractor' ? safeSupervisor : 0;
+  const transitTotal = Math.round(safeDistance * 15 * (bulkOption === 'contractor' ? 1.5 : safeCount * 0.75));
+  const partsFee = materialOption === 'worker_procures' ? safeMaterialCost : 0;
   const total = laborTotal + supervisorFee + transitTotal + partsFee;
 
   return {
-    workerCount,
+    workerCount: safeCount,
     laborTotal,
     supervisorFee,
     transitTotal,

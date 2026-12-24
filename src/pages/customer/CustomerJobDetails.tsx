@@ -522,7 +522,7 @@ export const CustomerJobDetails: React.FC = () => {
             <div className="flex justify-between text-slate-500">
               <span>{t('customerPlatformFee')}</span>
               <span className="font-semibold text-slate-800">
-                ₹{currentJob.customerFee || Math.round(currentJob.budget * 0.03)} (3%)
+                ₹{currentJob.customerFee !== undefined ? currentJob.customerFee : Math.round(currentJob.budget * 0.03)} (3%)
               </span>
             </div>
             <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-xs font-bold text-slate-900">
